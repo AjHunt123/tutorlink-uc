@@ -1,7 +1,7 @@
 # TutorLink UC - Phase 3 test evidence
 
-Generated: Tue Dec 01 2026 13:14:56 GMT+0800 (Philippine Standard Time)  
-Database: 8.0.46-0ubuntu0.24.04.5  
+Generated: Tue Dec 01 2026 16:29:04 GMT+0800 (Philippine Standard Time)  
+Database: 8.0.46-0ubuntu0.24.04.4  
 Result: **44 passed, 0 failed** of 44 test cases.
 
 ## 1. SQL objects installed
@@ -12,11 +12,7 @@ Result: **44 passed, 0 failed** of 44 test cases.
 | PROCEDURE | sp_request_session |
 | PROCEDURE | sp_update_session_status |
 
-| name | timing | event | on_table |
-| --- | --- | --- | --- |
-| trg_session_after_insert | AFTER | INSERT | TutoringSession |
-| trg_session_after_update | AFTER | UPDATE | TutoringSession |
-| trg_session_before_update | BEFORE | UPDATE | TutoringSession |
+_Triggers are not visible to the application user. Run `SHOW TRIGGERS;` as the administrator, or set EVIDENCE_ADMIN_USER and EVIDENCE_ADMIN_PASSWORD in .env and rerun this test._
 
 ## 2. Output of fn_tutor_appointment_count
 
@@ -94,7 +90,7 @@ After TC-03 to TC-08: TutoringSession 13, SessionAudit 27 (unchanged: the reject
 | TC-21 | Ownership: another learner cannot change the session | Ben cancels Ana's session | 404 not found | 404 Tutoring session not found. | PASS |
 | TC-22 | FR-09 a session that already started cannot be cancelled | Ana cancels a past Accepted session | 409 only before its start time | 409 A session can be cancelled only before its start time. | PASS |
 | TC-23 | FR-10 tutor completes a session after its end time | Juan completes a past Accepted session | 200, completed_at set by the trigger | 200 Session completed | PASS |
-| TC-24 | trg_session_before_update sets completed_at | SELECT completed_at | not NULL | 200 completed_at=2026-12-01 13:14:56 | PASS |
+| TC-24 | trg_session_before_update sets completed_at | SELECT completed_at | not NULL | 200 completed_at=2026-12-01 16:29:04 | PASS |
 | TC-25 | FR-11 / BR-06 learner rates a Completed session | Ana rates 5 | 200 | 200 Thank you for rating this session | PASS |
 | TC-26 | FR-11 the tutor average rating changes in the directory | GET /api/tutors | rating_count increases by 1 | 200 avg 4.5 (2) -> 4.7 (3) | PASS |
 | TC-27 | BR-06 a session can be rated only once | Ana rates the same session again | 409 | 409 This session has already been rated | PASS |
@@ -111,7 +107,7 @@ After TC-03 to TC-08: TutoringSession 13, SessionAudit 27 (unchanged: the reject
 | TC-38 | Guests cannot request sessions | POST without login | 401 | 401 Please log in to manage tutoring sessions | PASS |
 | TC-39 | CSRF: a state-changing request without the custom header is blocked | POST /api/login without X-Requested-With | 403 | 403 Request blocked: missing security header | PASS |
 | TC-40 | Audit trail is visible only to the learner and tutor of the session | Ben GET Ana's session | 404 | 404 Tutoring session not found | PASS |
-| TC-42 | BR-01 uses campus time: today, 2 hours ago (Asia/Manila) is rejected | POST today 11:14-12:14 | 400 must be in the future | 400 Session must be scheduled in the future and last 30 to 120 minutes. | PASS |
+| TC-42 | BR-01 uses campus time: today, 2 hours ago (Asia/Manila) is rejected | POST today 14:29-15:29 | 400 must be in the future | 400 Session must be scheduled in the future and last 30 to 120 minutes. | PASS |
 | TC-43 | Concurrency: three learners request overlapping slots at the same moment | 3 parallel POSTs, one tutor | exactly one is saved (row lock in sp_request_session) | 200 201 responses=1, rows saved=1 | PASS |
 | TC-44 | Concurrency: five learners fill a tutor with a limit of 3 at the same moment | 5 parallel POSTs, non-overlapping times | exactly 3 are saved, the others get the daily-limit message | 200 201 responses=3, daily-limit rejections=2 | PASS |
 | TC-45 | FR-12 session details return the audit trail | Ana GET /api/sessions/:id | 200 with 2 audit rows (Pending, Accepted) | 200 audit rows=2 | PASS |
@@ -187,11 +183,11 @@ Tutor Juan: my sessions by subject (GET /api/reports/my-summary)
 [RULE] sp_update_session_status: Invalid status change: Declined to Accepted is not allowed.
 [CALL] sp_request_session(3, 2, 3, 'Flexbox', '2027-01-04', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
 [CALL] sp_update_session_status(23, 'learner', 3, 'Cancelled', 'Schedule conflict')
-[CALL] sp_request_session(2, 5, 5, 'Evidence test', '2026-12-01', '11:14:00', '12:14:00', 'UC Banilad Library', @new_session_id)
+[CALL] sp_request_session(2, 5, 5, 'Evidence test', '2026-12-01', '14:29:00', '15:29:00', 'UC Banilad Library', @new_session_id)
 [RULE] sp_request_session: Session must be scheduled in the future and last 30 to 120 minutes.
 [CALL] sp_request_session(1, 5, 5, 'Race A', '2027-01-10', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
-[CALL] sp_request_session(2, 5, 5, 'Race B', '2027-01-10', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
 [CALL] sp_request_session(3, 5, 5, 'Race C', '2027-01-10', '09:30:00', '10:30:00', 'UC Banilad Library', @new_session_id)
+[CALL] sp_request_session(2, 5, 5, 'Race B', '2027-01-10', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
 [RULE] sp_request_session: Tutor already has a session from 09:00 to 10:00 that overlaps this time.
 [RULE] sp_request_session: Tutor already has a session from 09:00 to 10:00 that overlaps this time.
 [CALL] sp_request_session(1, 3, 4, 'Evidence test', '2027-01-11', '08:00:00', '09:00:00', 'UC Banilad Library', @new_session_id)

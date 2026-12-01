@@ -1,15 +1,15 @@
 # TutorLink UC - Backup and restore evidence
 
-Generated: Tue Dec  1 13:15:09 PST 2026  
-Database: 8.0.46-0ubuntu0.24.04.5  
+Generated: Tue Dec  1 08:29:17 UTC 2026  
+Database: 8.0.46-0ubuntu0.24.04.4  
 Result: **PASS**
 
 ## Commands
 
 ```bash
-mysqldump --single-transaction --routines --triggers tutorlink_uc > backups/backup_20261201_131509.sql
+mysqldump --single-transaction --routines --triggers tutorlink_uc > backups/backup_20261201_082916.sql
 mysql -e "CREATE DATABASE tutorlink_uc_restore_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-mysql tutorlink_uc_restore_test < backups/backup_20261201_131509.sql
+mysql tutorlink_uc_restore_test < backups/backup_20261201_082916.sql
 ```
 
 Backup file size: 35151 bytes
@@ -27,6 +27,6 @@ Backup file size: 35151 bytes
 | Stored routines | 3 | 3 | yes |
 | Triggers | 3 | 3 | yes |
 
-Table checksums (TutoringSession, SessionAudit): original `3148779412 1129826835`, restored `3148779412 1129826835`.
+Table checksums (TutoringSession, SessionAudit): original `2924406767 630120690`, restored `2924406767 630120690`.
 
 Restored stored function works: `fn_tutor_appointment_count(1, CURDATE()) = 0`

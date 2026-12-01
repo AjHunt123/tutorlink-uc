@@ -46,11 +46,11 @@ TutorLink UC running on port 3100
 [RULE] sp_update_session_status: Invalid status change: Declined to Accepted is not allowed.
 [CALL] sp_request_session(3, 2, 3, 'Flexbox', '2027-01-04', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
 [CALL] sp_update_session_status(23, 'learner', 3, 'Cancelled', 'Schedule conflict')
-[CALL] sp_request_session(2, 5, 5, 'Evidence test', '2026-12-01', '11:14:00', '12:14:00', 'UC Banilad Library', @new_session_id)
+[CALL] sp_request_session(2, 5, 5, 'Evidence test', '2026-12-01', '14:29:00', '15:29:00', 'UC Banilad Library', @new_session_id)
 [RULE] sp_request_session: Session must be scheduled in the future and last 30 to 120 minutes.
 [CALL] sp_request_session(1, 5, 5, 'Race A', '2027-01-10', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
-[CALL] sp_request_session(2, 5, 5, 'Race B', '2027-01-10', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
 [CALL] sp_request_session(3, 5, 5, 'Race C', '2027-01-10', '09:30:00', '10:30:00', 'UC Banilad Library', @new_session_id)
+[CALL] sp_request_session(2, 5, 5, 'Race B', '2027-01-10', '09:00:00', '10:00:00', 'UC Banilad Library', @new_session_id)
 [RULE] sp_request_session: Tutor already has a session from 09:00 to 10:00 that overlaps this time.
 [RULE] sp_request_session: Tutor already has a session from 09:00 to 10:00 that overlaps this time.
 [CALL] sp_request_session(1, 3, 4, 'Evidence test', '2027-01-11', '08:00:00', '09:00:00', 'UC Banilad Library', @new_session_id)
