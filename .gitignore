@@ -149,3 +149,6 @@ vite.config.ts.timestamp-*
 .turbo
 .env
 node_modules/
+
+# Local database backups (contain password hashes) - keep a copy in a second location instead
+backups/

@@ -1,11 +1,12 @@
-// Phase 3 end-to-end test and evidence generator.
+// End-to-end test and evidence generator (Phases 2, 3 and 4).
 //
-//   npm run test:phase3
+//   npm run test:e2e        (same as npm run test:phase3)
 //
 // Starts the real server on a spare port, drives it over HTTP like a browser
 // would, checks the database after every step, and writes the evidence file
-// docs/evidence/PHASE2_EVIDENCE.md and PHASE3_EVIDENCE.md (test-case matrix, before/after tables,
-// output of fn_tutor_appointment_count, server log of every CALL).
+// docs/evidence/PHASE2_EVIDENCE.md, PHASE3_EVIDENCE.md and PHASE4_EVIDENCE.md (test-case
+// matrices, before/after tables, output of fn_tutor_appointment_count, server log of
+// every CALL, data integrity check results).
 //
 // Run it on a freshly loaded database (schema.sql, seed.sql, routines.sql,
 // privileges.sql). It adds test rows, so reload the sample data before a demo.
@@ -49,10 +50,16 @@ function mdTable(rows, columns) {
   return `${head}${body}\n`;
 }
 
+// By default a client behaves like a browser behind an HTTPS proxy (Codespaces).
+// new Client(name, { https: false }) behaves like a browser on plain
+// http://localhost (Phase 4: login must work there too).
 class Client {
-  constructor(name) { this.name = name; this.cookie = ''; this.user = null; }
+  constructor(name, { https = true } = {}) {
+    this.name = name; this.cookie = ''; this.user = null; this.https = https; this.lastSetCookie = [];
+  }
   async call(method, url, body, { csrf = true } = {}) {
-    const headers = { 'X-Forwarded-Proto': 'https' };
+    const headers = {};
+    if (this.https) headers['X-Forwarded-Proto'] = 'https';
     if (csrf) headers['X-Requested-With'] = 'tutorlink';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (this.cookie) headers.Cookie = this.cookie;
@@ -60,7 +67,10 @@ class Client {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
     });
     const setCookie = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
-    if (setCookie.length) this.cookie = setCookie.map((c) => c.split(';')[0]).join('; ');
+    this.lastSetCookie = setCookie;
+    // A real browser drops a Secure or SameSite=None cookie received over plain HTTP.
+    const accepted = setCookie.filter((c) => this.https || !/;\s*(secure|samesite=none)/i.test(c));
+    if (accepted.length) this.cookie = accepted.map((c) => c.split(';')[0]).join('; ');
     let data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
     return { status: res.status, data };
@@ -224,10 +234,13 @@ async function main() {
   let mySessions = (await ana.call('GET', '/api/sessions?status=Completed')).data;
   record('P2-22', 'FR-08 My Sessions filtered by status', 'GET /api/sessions?status=Completed', 'only Completed sessions',
     { status: 200, data: { message: `${mySessions.length} rows` } }, mySessions.length >= 1 && mySessions.every((x) => x.status === 'Completed'));
-  mySessions = (await ana.call('GET', '/api/sessions?from=2026-11-01&to=2026-11-05')).data;
-  record('P2-23', 'FR-08 My Sessions filtered by date range', 'from=2026-11-01&to=2026-11-05', 'only dates inside the range',
+  // The sample sessions are dated relative to the day the seed was loaded (Phase 4).
+  const rangeFrom = daysFromNow(-35);
+  const rangeTo = daysFromNow(-24);
+  mySessions = (await ana.call('GET', `/api/sessions?from=${rangeFrom}&to=${rangeTo}`)).data;
+  record('P2-23', 'FR-08 My Sessions filtered by date range', `from=${rangeFrom}&to=${rangeTo}`, 'only dates inside the range',
     { status: 200, data: { message: `${mySessions.length} rows` } },
-    mySessions.length >= 1 && mySessions.every((x) => x.session_date >= '2026-11-01' && x.session_date <= '2026-11-05'));
+    mySessions.length >= 1 && mySessions.every((x) => x.session_date >= rangeFrom && x.session_date <= rangeTo));
   mySessions = (await ana.call('GET', '/api/sessions?sort=date_asc')).data;
   record('P2-24', 'FR-08 My Sessions sorted by date', 'sort=date_asc', 'oldest first',
     { status: 200, data: { message: mySessions.map((x) => x.session_date).slice(0, 3).join(', ') + ', ...' } },
@@ -303,6 +316,9 @@ async function main() {
   r = await book(mariaLearner, 'Maria Santos', 'OOP', D_SELF, '09:00', '10:00');
   record('TC-08', 'BR-02 tutor and learner share one student number', 'Learner 99-0002 requests tutor 99-0002',
     '400 cannot book with yourself', r, r.status === 400 && /yourself/i.test(r.data.message));
+  // The copy was only needed for TC-08; deactivate it (accounts are never deleted)
+  // so the Phase 4 integrity check does not report two active accounts for 99-0002.
+  await q(`UPDATE Learner SET status = 'Inactive' WHERE email = 'maria.learner@tutorlink.test'`);
 
   const rejectedAfter = await counts();
   record('TC-08A', 'A rejected request changes no data', 'Row counts before and after TC-03 to TC-08',
@@ -482,6 +498,85 @@ async function main() {
     '200 with 2 audit rows (Pending, Accepted)', { status: detail.status, data: { message: `audit rows=${(detail.data.audit || []).length}` } },
     detail.status === 200 && detail.data.audit.length === 2);
 
+
+  // ===== PHASE 4: defect fixes (regression tests) and data integrity ==========
+  phase = 4;
+
+  // D1 - login over plain HTTP (http://localhost on a laptop or lab PC)
+  const plain = new Client('plain-http', { https: false });
+  r = await plain.call('POST', '/api/login', { email: 'ana.lim@tutorlink.test', password: 'Password123' });
+  const plainCookie = plain.lastSetCookie.join(' ');
+  const plainWho = await plain.call('GET', '/api/session');
+  record('P4-01', 'D1 login over plain HTTP keeps the user logged in', 'POST /api/login, then GET /api/session, no HTTPS',
+    '200 and loggedIn true (cookie without Secure, SameSite=Lax)',
+    { status: plainWho.status, data: { message: `loggedIn=${plainWho.data.loggedIn}; cookie: ${/secure/i.test(plainCookie) ? 'Secure' : 'not Secure'}, ${(plainCookie.match(/samesite=\w+/i) || ['no SameSite'])[0]}` } },
+    r.status === 200 && plainWho.data.loggedIn === true && !/;\s*secure/i.test(plainCookie) && /samesite=lax/i.test(plainCookie));
+  const httpsClient = new Client('https');
+  await httpsClient.call('POST', '/api/login', { email: 'ana.lim@tutorlink.test', password: 'Password123' });
+  const httpsCookie = httpsClient.lastSetCookie.join(' ');
+  record('P4-02', 'D1 login over HTTPS (Codespaces) still uses a Secure cookie', 'POST /api/login behind an HTTPS proxy',
+    'cookie has Secure and the configured SameSite',
+    { status: 200, data: { message: `cookie: ${/secure/i.test(httpsCookie) ? 'Secure' : 'not Secure'}, ${(httpsCookie.match(/samesite=\w+/i) || ['no SameSite'])[0]}` } },
+    /;\s*secure/i.test(httpsCookie));
+  const plainSessions = await plain.call('GET', '/api/sessions');
+  record('P4-03', 'D1 a plain-HTTP user can use the API after login', 'GET /api/sessions over plain HTTP', '200',
+    plainSessions, plainSessions.status === 200);
+  r = await plain.call('POST', '/api/logout');
+  const plainAfter = await plain.call('GET', '/api/session');
+  record('P4-04', 'D1 logout over plain HTTP ends the session', 'POST /api/logout, then GET /api/session', 'loggedIn false',
+    { status: plainAfter.status, data: { message: `loggedIn=${plainAfter.data.loggedIn}` } }, plainAfter.data.loggedIn === false);
+
+  // D2 - a request whose start time has passed can no longer be accepted
+  const stale = await q(
+    `INSERT INTO TutoringSession (learner_id, tutor_id, subject_id, topic, session_date, start_time, end_time, venue)
+     VALUES (?, ?, ?, 'Unanswered request', ?, '09:00:00', '10:00:00', 'UC Banilad Library')`,
+    [ana.user.id, tutorId('Juan Dela Cruz'), subjectId('INTPROG'), daysFromNow(-2)]);
+  const staleId = stale.insertId;
+  r = await juan.call('PATCH', `/api/sessions/${staleId}/status`, { status: 'Accepted' });
+  record('P4-05', 'D2 tutor cannot accept a request after its start time', 'Juan accepts a Pending request dated 2 days ago',
+    '409 accepted only before the session starts', r, r.status === 409 && /only before the session starts/i.test(r.data.message));
+  let directMsg = 'no error';
+  try { await pool.execute(`UPDATE TutoringSession SET status = 'Accepted' WHERE session_id = ?`, [staleId]); } catch (e) { directMsg = `${e.errno} ${e.sqlMessage}`; }
+  record('P4-06', 'D2 the trigger blocks the same change written straight in SQL', "UPDATE ... SET status = 'Accepted' (past session)",
+    'error 50004', { status: 200, data: { message: directMsg } }, /only before the session starts/i.test(directMsg));
+  r = await juan.call('PATCH', `/api/sessions/${staleId}/status`, { status: 'Declined', remarks: 'Request reached me too late' });
+  record('P4-07', 'D2 the tutor can still decline a request nobody answered in time', 'Juan declines the stale request', '200',
+    r, r.status === 200);
+  const futurePending = (await q(
+    `SELECT session_id FROM TutoringSession WHERE status = 'Pending' AND TIMESTAMP(session_date, start_time) > NOW()
+       AND tutor_id = ? ORDER BY session_id LIMIT 1`, [tutorId('Juan Dela Cruz')]))[0];
+  r = await juan.call('PATCH', `/api/sessions/${futurePending.session_id}/status`, { status: 'Accepted' });
+  record('P4-08', 'D2 accepting an upcoming request still works', 'Juan accepts a future Pending request', '200', r, r.status === 200);
+
+  // D3 / D4 - sample data is current and its history follows BR-05
+  const upcoming = (await q(
+    `SELECT COUNT(*) AS n FROM TutoringSession WHERE status IN ('Pending', 'Accepted') AND session_date >= CURDATE()
+        AND topic IN ('Express routes and forms', 'Connecting Node.js to MySQL', 'Classes and inheritance', 'Packet tracer lab')`))[0].n;
+  record('P4-09', 'D3 a fresh seed has upcoming Pending/Accepted sessions to demo', 'Sample sessions dated today or later',
+    '4 upcoming sample sessions', { status: 200, data: { message: `${upcoming} upcoming` } }, Number(upcoming) === 4);
+  const sampleTrail = await q(
+    `SELECT a.old_status, a.new_status FROM SessionAudit a JOIN TutoringSession s ON s.session_id = a.session_id
+      WHERE s.topic = 'Writing JOIN queries' ORDER BY a.changed_at, a.audit_id`);
+  const trailText = sampleTrail.map((x) => x.new_status).join(' -> ');
+  record('P4-10', 'D4 sample audit trail follows BR-05', 'Audit rows of sample session "Writing JOIN queries"',
+    'Pending -> Accepted -> Completed', { status: 200, data: { message: trailText } }, trailText === 'Pending -> Accepted -> Completed');
+
+  // D5 - ids outside the INT UNSIGNED range
+  r = await juan.call('PATCH', '/api/sessions/99999999999/status', { status: 'Accepted' });
+  record('P4-11', 'D5 an out-of-range session id is rejected cleanly', 'PATCH /api/sessions/99999999999/status', '400', r, r.status === 400);
+  r = await ana.call('POST', '/api/sessions', { tutor_id: 99999999999, subject_id: 1, topic: 'x', venue: 'y', session_date: D_FLOW, start_time: '15:00', end_time: '16:00' });
+  record('P4-12', 'D5 an out-of-range tutor id is rejected cleanly', 'POST /api/sessions tutor_id 99999999999', '400', r, r.status === 400);
+  r = await guest.call('GET', '/api/tutors?subject_id=99999999999');
+  record('P4-13', 'D5 an out-of-range subject filter is rejected cleanly', 'GET /api/tutors?subject_id=99999999999', '400', r, r.status === 400);
+
+  // Data integrity verification (db/integrity_check.sql) after every test above
+  const integritySql = fs.readFileSync(path.join(__dirname, '..', 'db', 'integrity_check.sql'), 'utf8');
+  const [integrityRows] = await pool.query(integritySql);
+  for (const row of integrityRows) {
+    record(`P4-I${String(row.check_no).padStart(2, '0')}`, `Integrity: ${row.rule}`, 'db/integrity_check.sql', '0 problems',
+      { status: 200, data: { message: `${row.problems} problems` } }, Number(row.problems) === 0);
+  }
+
   // ---------- evidence files --------------------------------------------------
   const version = (await q('SELECT VERSION() AS v'))[0].v;
   const summary = (list) => {
@@ -490,8 +585,10 @@ async function main() {
   };
   const p2results = results.filter((x) => x.phase === 2);
   const p3results = results.filter((x) => x.phase === 3);
+  const p4results = results.filter((x) => x.phase === 4);
   const s2 = summary(p2results);
   const s3 = summary(p3results);
+  const s4 = summary(p4results);
 
   let md2 = `# TutorLink UC - Phase 2 test evidence\n\n`;
   md2 += `Generated: ${new Date().toString()}  \nDatabase: ${version}  \nResult: **${s2.n} passed, ${s2.f} failed** of ${p2results.length} test cases.\n\n`;
@@ -550,14 +647,29 @@ async function main() {
 
   md += `\n## 6. Server log of every CALL statement\n\n\`\`\`\n${serverLog.filter((l) => l.startsWith('[CALL]') || l.startsWith('[RULE]')).join('\n')}\n\`\`\`\n`;
 
+  let md4 = `# TutorLink UC - Phase 4 test evidence\n\n`;
+  md4 += `Generated: ${new Date().toString()}  \nDatabase: ${version}  \nResult: **${s4.n} passed, ${s4.f} failed** of ${p4results.length} test cases.\n\n`;
+  md4 += `Regression tests for the defects found and fixed in Phase 4 (D1 to D5, see docs/TEST_REPORT.md), followed by `;
+  md4 += `the data integrity verification (db/integrity_check.sql), run after every Phase 2, 3 and 4 test so the database `;
+  md4 += `is checked in the state the tests left it in.\n\n`;
+  md4 += `## 1. Defect regression tests\n\n${mdTable(p4results.filter((x) => !x.id.startsWith('P4-I')), ['id', 'requirement', 'input', 'expected', 'actual', 'pass'])}`;
+  md4 += `\n## 2. Data integrity verification\n\n${mdTable(integrityRows, ['check_no', 'rule', 'problems', 'result'])}`;
+  md4 += `\n## 3. Totals for the whole run\n\n${mdTable([
+    { phase: 'Phase 2 - core application', passed: s2.n, failed: s2.f },
+    { phase: 'Phase 3 - advanced SQL', passed: s3.n, failed: s3.f },
+    { phase: 'Phase 4 - defect fixes and integrity', passed: s4.n, failed: s4.f },
+    { phase: 'Total', passed: s2.n + s3.n + s4.n, failed: s2.f + s3.f + s4.f },
+  ], ['phase', 'passed', 'failed'])}`;
+
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.writeFileSync(path.join(OUT_DIR, 'PHASE4_EVIDENCE.md'), md4);
   fs.writeFileSync(path.join(OUT_DIR, 'PHASE2_EVIDENCE.md'), md2);
   fs.writeFileSync(path.join(OUT_DIR, 'PHASE3_EVIDENCE.md'), md);
   fs.writeFileSync(path.join(OUT_DIR, 'server_call_log.txt'), serverLog.join('\n') + '\n');
 
-  console.log(`\nPhase 2: ${s2.n} passed, ${s2.f} failed. Phase 3: ${s3.n} passed, ${s3.f} failed.`);
+  console.log(`\nPhase 2: ${s2.n} passed, ${s2.f} failed. Phase 3: ${s3.n} passed, ${s3.f} failed. Phase 4: ${s4.n} passed, ${s4.f} failed.`);
   console.log('Evidence written to docs/evidence/');
-  process.exitCode = s2.f + s3.f ? 1 : 0;
+  process.exitCode = s2.f + s3.f + s4.f ? 1 : 0;
 }
 
 main()

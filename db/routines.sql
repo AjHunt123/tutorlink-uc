@@ -254,6 +254,13 @@ BEGIN
           MYSQL_ERRNO = 50003;
   END IF;
 
+  -- BR-05 (Phase 4 fix D2): a request can be accepted only before the session
+  -- starts. A request nobody answered in time can still be Declined by the tutor.
+  IF p_new_status = 'Accepted' AND TIMESTAMP(v_date, v_start) <= NOW() THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'A request can be accepted only before the session starts.', MYSQL_ERRNO = 50004;
+  END IF;
+
   -- BR-05: Completed only after the end time.
   IF p_new_status = 'Completed' AND TIMESTAMP(v_date, v_end) > NOW() THEN
     SIGNAL SQLSTATE '45000'
@@ -297,7 +304,8 @@ END$$
 
 -- -----------------------------------------------------------------------------
 -- trg_session_before_update: database-level rules that hold for any client.
---   * BR-05 allowed status changes, Completed only after the end time,
+--   * BR-05 allowed status changes, Accepted only before the start time,
+--     Completed only after the end time,
 --     completed_at set when the status becomes Completed.
 --   * BR-06 a rating can be saved once, and only on a Completed session.
 -- -----------------------------------------------------------------------------
@@ -312,6 +320,11 @@ BEGIN
          OR (OLD.status = 'Accepted' AND NEW.status IN ('Completed', 'Cancelled'))) THEN
       SET v_msg = CONCAT('Invalid status change: ', OLD.status, ' to ', NEW.status, ' is not allowed.');
       SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = v_msg, MYSQL_ERRNO = 50004;
+    END IF;
+
+    IF NEW.status = 'Accepted' AND TIMESTAMP(OLD.session_date, OLD.start_time) <= NOW() THEN
+      SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'A request can be accepted only before the session starts.', MYSQL_ERRNO = 50004;
     END IF;
 
     IF NEW.status = 'Completed' THEN

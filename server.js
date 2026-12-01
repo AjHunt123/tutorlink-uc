@@ -34,17 +34,35 @@ app.use((req, res, next) => {
   return next();
 });
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Session cookie (Phase 4 fix D1). Over HTTPS (Codespaces, a deployed server) the
+// cookie is Secure and uses COOKIE_SAMESITE (default 'none', needed by the
+// Codespaces preview). Over plain HTTP (http://localhost on a laptop or lab PC)
+// browsers refuse Secure and SameSite=None cookies, so the cookie is sent without
+// Secure and with SameSite=Lax. Before this fix login only worked over HTTPS.
+const httpsSameSite = ['lax', 'strict', 'none'].includes(process.env.COOKIE_SAMESITE)
+  ? process.env.COOKIE_SAMESITE
+  : 'none';
 app.use(session({
   secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    secure: true,
-    sameSite: process.env.COOKIE_SAMESITE || 'none',
+    secure: 'auto',
+    sameSite: 'lax',
     maxAge: 1000 * 60 * 60 * 8,
   },
 }));
+app.use((req, res, next) => {
+  if (req.session) req.session.cookie.sameSite = req.secure ? httpsSameSite : 'lax';
+  next();
+});
+app.locals.cookieOptions = (req) => ({
+  httpOnly: true,
+  secure: req.secure,
+  sameSite: req.secure ? httpsSameSite : 'lax',
+});
 
 app.use('/api', authRoutes);
 app.use('/api', tutorRoutes);

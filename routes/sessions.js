@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../config/db');
 const { parseBookingFormat, validateBookingInput } = require('../utils/sessionRules');
 const { logCall, sendDbError } = require('../utils/dbCalls');
+const { positiveId } = require('../utils/ids');
 
 const router = express.Router();
 const reservingStatuses = ['Pending', 'Accepted'];
@@ -19,11 +20,6 @@ function requireLogin(req, res, next) {
     return res.status(401).json({ message: 'Please log in to manage tutoring sessions' });
   }
   return next();
-}
-
-function positiveId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 function textField(value, label, maxLength) {

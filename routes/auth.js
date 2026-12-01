@@ -298,7 +298,7 @@ router.post('/logout', (req, res) => {
       console.error('Logout failed:', error);
       return res.status(500).json({ message: 'Could not log out. Please try again.' });
     }
-    res.clearCookie('connect.sid', { httpOnly: true, secure: true, sameSite: 'none' });
+    res.clearCookie('connect.sid', req.app.locals.cookieOptions(req));
     return res.json({ message: 'Logged out successfully' });
   });
 });

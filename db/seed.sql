@@ -1,6 +1,7 @@
 -- TutorLink UC seed data (synthetic only, no real student information)
 -- Every demo account uses the password: Password123
 -- Safe to run again: subjects, tutors, learners and sessions are not duplicated
+-- Session dates are relative to the day you load this script (see below)
 
 INSERT INTO Subject (subject_code, subject_title) VALUES
 ('DBSYS32', 'Database Systems 2'),
@@ -50,84 +51,115 @@ FROM (
 JOIN Tutor t ON t.email = m.email
 JOIN Subject s ON s.subject_code = m.code;
 
+-- -----------------------------------------------------------------------------
+-- Sample sessions (Phase 4 fix D3). Dates are relative to the day the script is
+-- run (CURDATE()), so a freshly loaded database always has past Completed /
+-- Declined / Cancelled sessions AND upcoming Pending / Accepted sessions to demo.
+-- day_offset = days from today (negative = past). requested_at is always in the
+-- past (3 days before the session, or 3 days ago for upcoming sessions).
+-- Session 7 (Ana with Juan, yesterday) is Accepted and waits to be marked
+-- Completed: the demo and test TC-23 use it.
+-- -----------------------------------------------------------------------------
 INSERT INTO TutoringSession
-  (learner_id, tutor_id, subject_id, topic, session_date, start_time, end_time, venue, status, rating, feedback, completed_at)
-SELECT l.learner_id, t.tutor_id, s.subject_id, d.topic, d.session_date, d.start_time, d.end_time, d.venue, d.status, d.rating, d.feedback, d.completed_at
+  (learner_id, tutor_id, subject_id, topic, session_date, start_time, end_time, venue,
+   status, rating, feedback, requested_at, completed_at)
+SELECT l.learner_id, t.tutor_id, s.subject_id, d.topic,
+       DATE_ADD(CURDATE(), INTERVAL d.day_offset DAY), d.start_time, d.end_time, d.venue,
+       d.status, d.rating, d.feedback,
+       TIMESTAMP(DATE_SUB(LEAST(DATE_ADD(CURDATE(), INTERVAL d.day_offset DAY), CURDATE()), INTERVAL 3 DAY), '09:00:00'),
+       CASE WHEN d.status = 'Completed'
+            THEN TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL d.day_offset DAY), ADDTIME(d.end_time, '00:05:00'))
+       END
 FROM (
   SELECT 'ana.lim@tutorlink.test' AS learner_email, 'juan.delacruz@tutorlink.test' AS tutor_email, 'DBSYS32' AS code,
-         'Writing JOIN queries' AS topic, DATE '2026-11-03' AS session_date, TIME '14:00:00' AS start_time, TIME '15:00:00' AS end_time,
-         'UC Banilad Library' AS venue, 'Completed' AS status, 5 AS rating, 'Very clear explanations.' AS feedback, TIMESTAMP '2026-11-03 15:05:00' AS completed_at
+         'Writing JOIN queries' AS topic, -28 AS day_offset, TIME '14:00:00' AS start_time, TIME '15:00:00' AS end_time,
+         'UC Banilad Library' AS venue, 'Completed' AS status, 5 AS rating, 'Very clear explanations.' AS feedback
   UNION ALL
   SELECT 'ben.torres@tutorlink.test', 'juan.delacruz@tutorlink.test', 'DBSYS32',
-         'Normalization practice', DATE '2026-11-05', TIME '10:00:00', TIME '11:00:00',
-         'CCS Lounge', 'Completed', 4, 'Helpful, went a little fast.', TIMESTAMP '2026-11-05 11:03:00'
+         'Normalization practice', -26, TIME '10:00:00', TIME '11:00:00',
+         'CCS Lounge', 'Completed', 4, 'Helpful, went a little fast.'
   UNION ALL
   SELECT 'carla.mendoza@tutorlink.test', 'maria.santos@tutorlink.test', 'INTPROG',
-         'Intro to REST endpoints', DATE '2026-11-04', TIME '13:00:00', TIME '14:30:00',
-         'UC Banilad Library', 'Completed', 5, 'Great examples.', TIMESTAMP '2026-11-04 14:35:00'
+         'Intro to REST endpoints', -27, TIME '13:00:00', TIME '14:30:00',
+         'UC Banilad Library', 'Completed', 5, 'Great examples.'
   UNION ALL
   SELECT 'dino.garcia@tutorlink.test', 'paolo.reyes@tutorlink.test', 'NETWORK',
-         'Subnetting basics', DATE '2026-11-06', TIME '15:00:00', TIME '16:00:00',
-         'Room 301', 'Completed', NULL, NULL, TIMESTAMP '2026-11-06 16:02:00'
+         'Subnetting basics', -25, TIME '15:00:00', TIME '16:00:00',
+         'Room 301', 'Completed', NULL, NULL
   UNION ALL
   SELECT 'ana.lim@tutorlink.test', 'maria.santos@tutorlink.test', 'WEBDEV',
-         'CSS layout help', DATE '2026-11-10', TIME '09:00:00', TIME '10:00:00',
-         'CCS Lounge', 'Cancelled', NULL, NULL, NULL
+         'CSS layout help', -21, TIME '09:00:00', TIME '10:00:00',
+         'CCS Lounge', 'Cancelled', NULL, NULL
   UNION ALL
   SELECT 'ben.torres@tutorlink.test', 'paolo.reyes@tutorlink.test', 'NETWORK',
-         'Routing review', DATE '2026-11-11', TIME '16:00:00', TIME '17:00:00',
-         'Room 301', 'Declined', NULL, NULL, NULL
+         'Routing review', -20, TIME '16:00:00', TIME '17:00:00',
+         'Room 301', 'Declined', NULL, NULL
   UNION ALL
   SELECT 'ana.lim@tutorlink.test', 'juan.delacruz@tutorlink.test', 'DBSYS32',
-         'Writing stored procedures', DATE '2026-11-20', TIME '14:00:00', TIME '15:00:00',
-         'UC Banilad Library', 'Accepted', NULL, NULL, NULL
+         'Writing stored procedures', -1, TIME '14:00:00', TIME '15:00:00',
+         'UC Banilad Library', 'Accepted', NULL, NULL
   UNION ALL
   SELECT 'carla.mendoza@tutorlink.test', 'juan.delacruz@tutorlink.test', 'WEBDEV',
-         'Express routes and forms', DATE '2026-11-20', TIME '16:00:00', TIME '17:00:00',
-         'CCS Lounge', 'Accepted', NULL, NULL, NULL
+         'Express routes and forms', 2, TIME '16:00:00', TIME '17:00:00',
+         'CCS Lounge', 'Accepted', NULL, NULL
   UNION ALL
   SELECT 'ben.torres@tutorlink.test', 'juan.delacruz@tutorlink.test', 'INTPROG',
-         'Connecting Node.js to MySQL', DATE '2026-11-20', TIME '17:30:00', TIME '18:30:00',
-         'UC Banilad Library', 'Pending', NULL, NULL, NULL
+         'Connecting Node.js to MySQL', 2, TIME '17:30:00', TIME '18:30:00',
+         'UC Banilad Library', 'Pending', NULL, NULL
   UNION ALL
   SELECT 'dino.garcia@tutorlink.test', 'maria.santos@tutorlink.test', 'OOP',
-         'Classes and inheritance', DATE '2026-11-21', TIME '10:00:00', TIME '11:00:00',
-         'CCS Lounge', 'Pending', NULL, NULL, NULL
+         'Classes and inheritance', 3, TIME '10:00:00', TIME '11:00:00',
+         'CCS Lounge', 'Pending', NULL, NULL
   UNION ALL
   SELECT 'eli.ramos@tutorlink.test', 'paolo.reyes@tutorlink.test', 'NETWORK',
-         'Packet tracer lab', DATE '2026-11-23', TIME '13:00:00', TIME '14:00:00',
-         'Room 301', 'Pending', NULL, NULL, NULL
+         'Packet tracer lab', 4, TIME '13:00:00', TIME '14:00:00',
+         'Room 301', 'Pending', NULL, NULL
 ) d
 JOIN Learner l ON l.email = d.learner_email
 JOIN Tutor t ON t.email = d.tutor_email
 JOIN Subject s ON s.subject_code = d.code
+-- Safe to run again (even on another day): one sample session per learner, tutor and topic.
 WHERE NOT EXISTS (
   SELECT 1 FROM TutoringSession x
-  WHERE x.tutor_id = t.tutor_id
-    AND x.session_date = d.session_date
-    AND x.start_time = d.start_time
+  WHERE x.learner_id = l.learner_id
+    AND x.tutor_id = t.tutor_id
+    AND x.topic = d.topic
 );
+
 -- -----------------------------------------------------------------------------
--- Audit history for the sample sessions (Phase 3). The sample rows were inserted
--- directly, so the triggers did not write their history; this adds one row for
--- the request and one for the current status. Safe to run again.
+-- Audit history for the sample sessions (Phase 4 fix D4). The sample rows are
+-- inserted directly (before routines.sql creates the triggers), so their history
+-- is written here, following BR-05 exactly:
+--   Pending -> Accepted -> Completed      Pending -> Declined      Pending -> Cancelled
+-- (Previously the sample history showed Pending -> Completed, which BR-05 forbids.)
+-- Safe to run again.
 -- -----------------------------------------------------------------------------
 INSERT INTO SessionAudit (session_id, old_status, new_status, changed_by_role, changed_at, remarks)
 SELECT s.session_id, NULL, 'Pending', 'learner', s.requested_at, 'Session requested (sample data)'
   FROM TutoringSession s
- WHERE NOT EXISTS (SELECT 1 FROM SessionAudit a WHERE a.session_id = s.session_id);
+ WHERE NOT EXISTS (SELECT 1 FROM SessionAudit a WHERE a.session_id = s.session_id AND a.old_status IS NULL);
 
 INSERT INTO SessionAudit (session_id, old_status, new_status, changed_by_role, changed_at, remarks)
-SELECT s.session_id, 'Pending', s.status,
+SELECT s.session_id, 'Pending', 'Accepted', 'tutor', s.requested_at + INTERVAL 1 DAY, 'Accepted (sample data)'
+  FROM TutoringSession s
+ WHERE s.status IN ('Accepted', 'Completed')
+   AND NOT EXISTS (SELECT 1 FROM SessionAudit a WHERE a.session_id = s.session_id AND a.new_status = 'Accepted');
+
+INSERT INTO SessionAudit (session_id, old_status, new_status, changed_by_role, changed_at, remarks)
+SELECT s.session_id,
+       CASE WHEN s.status = 'Completed' THEN 'Accepted' ELSE 'Pending' END,
+       s.status,
        CASE WHEN s.status = 'Cancelled' THEN 'learner' ELSE 'tutor' END,
-       COALESCE(s.completed_at, s.requested_at),
        CASE s.status
-         WHEN 'Accepted'  THEN 'Accepted (sample data)'
-         WHEN 'Declined'  THEN 'Declined (sample data)'
+         WHEN 'Completed' THEN s.completed_at
+         WHEN 'Declined'  THEN s.requested_at + INTERVAL 1 DAY
+         ELSE s.requested_at + INTERVAL 2 DAY
+       END,
+       CASE s.status
          WHEN 'Completed' THEN 'Completed (sample data)'
-         ELSE 'Cancelled (sample data)'
+         WHEN 'Declined'  THEN 'Declined (sample data): not available that day'
+         ELSE 'Cancelled (sample data): schedule conflict'
        END
   FROM TutoringSession s
- WHERE s.status <> 'Pending'
-   AND NOT EXISTS (SELECT 1 FROM SessionAudit a
-                    WHERE a.session_id = s.session_id AND a.old_status IS NOT NULL);
+ WHERE s.status IN ('Completed', 'Declined', 'Cancelled')
+   AND NOT EXISTS (SELECT 1 FROM SessionAudit a WHERE a.session_id = s.session_id AND a.new_status = s.status);

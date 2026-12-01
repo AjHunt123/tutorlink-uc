@@ -392,7 +392,7 @@
       </div>
     </section>
   </main>
-  <footer>TutorLink UC · DBSYS32 Phase 3</footer>
+  <footer>TutorLink UC · DBSYS32 Phase 4</footer>
 
   <script>
     // sessions = every session of the user (counts, pending queue, button lookups);
@@ -549,18 +549,31 @@
         </form>`;
       }
       const actions = [];
+      // Once a session has started it can no longer be edited, accepted or
+      // cancelled (FR-09, BR-05). The database enforces this; hiding the buttons
+      // just avoids offering an action that would be rejected.
+      const startAt = new Date(`${String(session.session_date).slice(0, 10)}T${String(session.start_time).slice(0, 8)}`);
+      const started = !Number.isNaN(startAt.getTime()) && startAt <= new Date();
       if (state.user.role === 'learner' && session.status === 'Pending') {
-        actions.push(`<button class="button secondary small" data-action="edit" data-id="${id}">Edit request</button>`);
-        actions.push(`<button class="button danger small" data-action="cancel" data-id="${id}">Cancel</button>`);
+        if (!started) {
+          actions.push(`<button class="button secondary small" data-action="edit" data-id="${id}">Edit request</button>`);
+          actions.push(`<button class="button danger small" data-action="cancel" data-id="${id}">Cancel</button>`);
+        }
       } else if (state.user.role === 'tutor' && session.status === 'Pending') {
-        actions.push(`<button class="button success small" data-action="accept" data-id="${id}">Accept</button>`);
+        if (!started) {
+          actions.push(`<button class="button success small" data-action="accept" data-id="${id}">Accept</button>`);
+        }
         actions.push(`<button class="button secondary small" data-action="decline" data-id="${id}">Decline</button>`);
-        actions.push(`<button class="button danger small" data-action="cancel" data-id="${id}">Cancel</button>`);
+        if (!started) {
+          actions.push(`<button class="button danger small" data-action="cancel" data-id="${id}">Cancel</button>`);
+        }
       } else if (session.status === 'Accepted') {
         if (state.user.role === 'tutor') {
           actions.push(`<button class="button success small" data-action="complete" data-id="${id}">Mark completed</button>`);
         }
-        actions.push(`<button class="button danger small" data-action="cancel" data-id="${id}">Cancel</button>`);
+        if (!started) {
+          actions.push(`<button class="button danger small" data-action="cancel" data-id="${id}">Cancel</button>`);
+        }
       }
       actions.push(`<button class="button secondary small" data-action="details" data-id="${id}">View details</button>`);
       return `<div class="button-row">${actions.join('')}</div>`;

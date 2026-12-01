@@ -1,7 +1,7 @@
 # TutorLink UC - Phase 2 test evidence
 
-Generated: Wed Nov 25 2026 09:51:17 GMT+0800 (Philippine Standard Time)  
-Database: 8.0.46-0ubuntu0.24.04.4  
+Generated: Tue Dec 01 2026 13:14:56 GMT+0800 (Philippine Standard Time)  
+Database: 8.0.46-0ubuntu0.24.04.5  
 Result: **31 passed, 0 failed** of 31 test cases.
 
 Each case calls the running web application over HTTP (the same requests the pages make) and checks the response and, where useful, the database.
@@ -32,8 +32,8 @@ Each case calls the running web application over HTTP (the same requests the pag
 | P2-20 | FR-04 directory sorted by name | GET /api/tutors?sort=name | names in ascending order | 200 Juan Dela Cruz, Liza Navarro, Marco Villanueva, ... | PASS |
 | P2-21 | FR-04 directory sorted by rating (average from joined sessions) | GET /api/tutors?sort=rating | highest first | 200 5, 4.5 | PASS |
 | P2-22 | FR-08 My Sessions filtered by status | GET /api/sessions?status=Completed | only Completed sessions | 200 1 rows | PASS |
-| P2-23 | FR-08 My Sessions filtered by date range | from=2026-11-01&to=2026-11-05 | only dates inside the range | 200 1 rows | PASS |
-| P2-24 | FR-08 My Sessions sorted by date | sort=date_asc | oldest first | 200 2026-11-03, 2026-11-10, 2026-11-20, ... | PASS |
+| P2-23 | FR-08 My Sessions filtered by date range | from=2026-10-27&to=2026-11-07 | only dates inside the range | 200 1 rows | PASS |
+| P2-24 | FR-08 My Sessions sorted by date | sort=date_asc | oldest first | 200 2026-11-03, 2026-11-10, 2026-11-30, ... | PASS |
 | P2-25 | Validation: unknown status filter | status=Nope | 400 | 400 Choose a valid status filter | PASS |
 | P2-26 | FR-08 session detail joins TutoringSession, Learner, Tutor and Subject | GET /api/sessions/:id | learner, tutor and subject names present | 200 Ana Lim / Juan Dela Cruz / Database Systems 2 | PASS |
 | P2-27 | Guests cannot read sessions | GET /api/sessions without login | 401 | 401 Please log in to manage tutoring sessions | PASS |

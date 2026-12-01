@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const { sendDbError } = require('../utils/dbCalls');
+const { positiveId } = require('../utils/ids');
 
 const router = express.Router();
 
@@ -25,8 +26,8 @@ const ORDER_BY = {
 };
 
 router.get('/tutors', async (req, res) => {
-  const subjectId = req.query.subject_id ? Number(req.query.subject_id) : null;
-  if (subjectId !== null && (!Number.isInteger(subjectId) || subjectId < 1)) {
+  const subjectId = req.query.subject_id ? positiveId(String(req.query.subject_id)) : null;
+  if (req.query.subject_id && subjectId === null) {
     return res.status(400).json({ message: 'Choose a valid subject' });
   }
 
@@ -97,9 +98,9 @@ function isValidDate(value) {
 // One tutor's load on one date, shown on the Request Session form
 // ("1 / 3", FULL). The count comes from fn_tutor_appointment_count.
 router.get('/tutors/:tutorId/load', async (req, res) => {
-  const tutorId = Number(req.params.tutorId);
+  const tutorId = positiveId(req.params.tutorId);
   const date = String(req.query.date || '');
-  if (!Number.isInteger(tutorId) || tutorId < 1) {
+  if (!tutorId) {
     return res.status(400).json({ message: 'Choose a valid tutor' });
   }
   if (!isValidDate(date)) {
@@ -213,8 +214,8 @@ router.put('/tutor/profile', requireTutor, async (req, res) => {
 });
 
 router.post('/tutor/subjects', requireTutor, async (req, res) => {
-  const subjectId = Number(req.body.subject_id);
-  if (!Number.isInteger(subjectId) || subjectId < 1) {
+  const subjectId = positiveId(req.body.subject_id);
+  if (!subjectId) {
     return res.status(400).json({ message: 'Choose a valid subject' });
   }
 
@@ -241,8 +242,8 @@ router.post('/tutor/subjects', requireTutor, async (req, res) => {
 });
 
 router.delete('/tutor/subjects/:subjectId', requireTutor, async (req, res) => {
-  const subjectId = Number(req.params.subjectId);
-  if (!Number.isInteger(subjectId) || subjectId < 1) {
+  const subjectId = positiveId(req.params.subjectId);
+  if (!subjectId) {
     return res.status(400).json({ message: 'Choose a valid subject' });
   }
 
