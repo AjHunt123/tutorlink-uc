@@ -41,4 +41,10 @@ const integrity = read('db/integrity_check.sql');
 assert.strictEqual((integrity.match(/^\s*(SELECT|UNION ALL\s*\n\s*SELECT) \d+,|SELECT 1 AS check_no/gm) || []).length >= 1, true);
 assert.ok(!/\b(INSERT|UPDATE|DELETE|DROP|ALTER)\b/i.test(integrity.replace(/--.*$/gm, '')), 'integrity check is read-only');
 
+// Login password visibility control
+const page = read('public/index.html');
+assert.ok(/id="toggleLoginPassword"/.test(page), 'login page has a password visibility button');
+assert.ok(/aria-controls="loginPassword"/.test(page), 'password visibility button identifies the login field');
+assert.ok(/loginPassword\.type\s*===\s*'password'/.test(page), 'password visibility control toggles the login field');
+
 console.log('Phase 4 defect-fix checks passed');
