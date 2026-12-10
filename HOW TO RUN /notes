@@ -1,0 +1,95 @@
+Let me check the exact column names so the queries I give you work as written.
+
+## 1. Open MySQL in Codespaces
+
+In the Codespaces terminal (**Terminal → New Terminal**):
+
+```bash
+sudo service mysql start        # only needed if Codespaces was stopped
+sudo mysql tutorlink_uc
+```
+
+You'll get a `mysql>` prompt already inside your database. Every command ends with `;`. Type `exit;` to leave.
+
+To see it as the app does, use the app's own login instead (the password is `DB_PASSWORD` in your `.env`):
+```bash
+mysql -u tutorlink_app -p tutorlink_uc
+```
+
+**Prefer a visual table?** Install the **MySQL** extension in VS Code (database icon in the left bar), then connect to host `127.0.0.1`, user `root` (or `tutorlink_app`), database `tutorlink_uc`. Then you can click through tables and run queries from a file.
+
+**One-line queries without opening the prompt:**
+```bash
+sudo mysql tutorlink_uc -e "SELECT * FROM Learner;"
+```
+
+## 2. See what exists
+
+```sql
+SHOW TABLES;
+DESCRIBE TutoringSession;      -- columns of any table
+```
+
+Your tables are `Learner`, `Tutor`, `Subject`, `TutorSubject`, `TutoringSession` (the requests) and `SessionAudit`.
+
+## 3. Query each table individually
+
+```sql
+-- Students who are learners (leaves out the password hash)
+SELECT learner_id, full_name, student_no, email, year_level, status FROM Learner;
+
+-- Tutors
+SELECT tutor_id, full_name, student_no, email, max_daily_sessions, status FROM Tutor;
+
+-- Subjects
+SELECT * FROM Subject;
+
+-- Which tutor teaches which subject (names instead of ids)
+SELECT t.full_name AS tutor, s.subject_code, s.subject_title
+FROM TutorSubject ts
+JOIN Tutor t   ON t.tutor_id   = ts.tutor_id
+JOIN Subject s ON s.subject_id = ts.subject_id
+ORDER BY t.full_name;
+
+-- All requests/sessions, readable
+SELECT ts.session_id, l.full_name AS learner, t.full_name AS tutor, s.subject_code,
+       ts.topic, ts.session_date, ts.start_time, ts.end_time, ts.status, ts.rating
+FROM TutoringSession ts
+JOIN Learner l ON l.learner_id = ts.learner_id
+JOIN Tutor t   ON t.tutor_id   = ts.tutor_id
+JOIN Subject s ON s.subject_id = ts.subject_id
+ORDER BY ts.session_date, ts.start_time;
+
+-- Audit trail (status history)
+SELECT audit_id, session_id, old_status, new_status, changed_by_role, changed_at, remarks
+FROM SessionAudit
+ORDER BY audit_id;
+```
+
+## 4. Handy filters
+
+```sql
+-- Only pending requests
+SELECT session_id, topic, session_date, status FROM TutoringSession WHERE status = 'Pending';
+
+-- One person's sessions (change the email)
+SELECT ts.* FROM TutoringSession ts
+JOIN Learner l ON l.learner_id = ts.learner_id
+WHERE l.email = 'ana.lim@tutorlink.test';
+
+-- History of one session (change the 7)
+SELECT * FROM SessionAudit WHERE session_id = 7 ORDER BY audit_id;
+
+-- Count of sessions per status
+SELECT status, COUNT(*) AS total FROM TutoringSession GROUP BY status;
+
+-- A tutor's load on a date (uses your stored function)
+SELECT fn_tutor_appointment_count(1, CURDATE());
+```
+
+## 5. Tips
+
+- If a table prints as messy wrapped lines, end the query with `\G` instead of `;` for one record per block.
+- `SELECT * FROM Learner;` also shows the `password_hash` column. Don't show that on screen during your defense.
+- Don't run `UPDATE` or `DELETE` while exploring. For the defense, use only the demo statements in `docs/DEFENSE_GUIDE.md`.
+- If you see `Unknown database`, the database wasn't loaded. Run the four SQL files from Step 6 of the setup guide.
